@@ -31,6 +31,9 @@ jobs:
       # opens a PDF.
       - run: pip install pyyaml pymupdf
 
+      # the EPUB conversion test runs scripts/epub-keep-notes.py end to end.
+      - run: sudo apt-get install -y --no-install-recommends pandoc
+
       - name: Tests
         run: npm test
 

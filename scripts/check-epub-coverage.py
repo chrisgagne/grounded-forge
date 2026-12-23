@@ -9,11 +9,14 @@ compared with pandoc can't see what pandoc drops.
 Every reference word is marked covered when a 6-word window containing it
 occurs in the markdown (words are runs of letters, lowercased; markdown
 attribute spans and link targets are stripped first). A gap is a run of 25 or
-more uncovered words. Gaps are reported with their spine document and the
-first words of the missing text.
+more uncovered words. A gap can run across spine documents, so each one is
+reported with every document it spans (and its word count in each) and the
+first words of the missing text. Every spine document is read, `linear="no"`
+ones (title, copyright, dedication pages) included.
 
-Exit status: 0 when no gap lies outside the EPUB's navigation document,
-1 otherwise. Contents pages that aren't the nav document, title and copyright
+Exit status: 0 when every gap lies wholly inside the EPUB's navigation
+document, 1 otherwise. A gap that starts in the nav document and runs on into
+a copyright page counts against the copyright page. Contents pages that aren't the nav document, title and copyright
 pages, and reflowed tables can show up as gaps; read each one and record any
 you accept on the source card. A gap inside chapter text, notes or sidebars is
 lost content: re-convert. For pandoc, use scripts/epub-keep-notes.py, which
@@ -125,13 +128,23 @@ def main() -> int:
             gaps.append((i, j))
         i = j
 
-    blocking = [(i, j) for i, j in gaps if not is_nav[i]]
-    lost = sum(j - i for i, j in blocking)
+    def spans(i, j):
+        """The documents a gap covers, in order, with its word count in each."""
+        out = []
+        for k in range(i, j):
+            if out and out[-1][0] == doc_of[k]:
+                out[-1][1] += 1
+            else:
+                out.append([doc_of[k], 1, is_nav[k]])
+        return out
+
+    blocking = [(i, j) for i, j in gaps if not all(is_nav[i:j])]
+    lost = sum(1 for i, j in blocking for k in range(i, j) if not is_nav[k])
     print(f'{args.markdown}: {len(seq)} EPUB words; {len(gaps)} gap(s) of {args.min_gap}+ words, '
           f'{len(blocking)} outside the nav document ({lost} words, {100 * lost / max(len(seq), 1):.2f}%)')
     for i, j in sorted(gaps, key=lambda g: g[0] - g[1]):
-        tag = 'nav ' if is_nav[i] else ''
-        print(f'  {tag}{doc_of[i]}: {j - i} words: {" ".join(seq[i:min(j, i + 18)])} ...')
+        where = ', '.join(f'{"nav " if nav else ""}{doc} ({n})' for doc, n, nav in spans(i, j))
+        print(f'  {where}: {j - i} words: {" ".join(seq[i:min(j, i + 18)])} ...')
     return 1 if blocking else 0
 
 
